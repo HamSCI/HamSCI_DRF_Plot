@@ -128,7 +128,7 @@ def trainingQc (freq,level,threshold):
 (date,freqList,s1,s0,fs,theCallsign,grid,lat,lon) = load_metadata.load_grape_drf_metadata(data_dir,channel)
 
 delta_f_threshold= 1      # Hz  If calculated Doppler differs by more than this from previous and level below threshold run cwf with (1,4)
-level_threshold=50        # dB  
+level_threshold=-80       # dB  Was 50 when PSWS scaling was 65535 full scale. -80 is appropriate for 1 full scale, else we get nan
 
 # Set up constants and arrays
 Hann_factor=1.63     # This is the energy correction factor # https://community.sw.siemens.com/s/article/window-correction-factors
@@ -161,6 +161,7 @@ do.get_channels()
 unix_time=np.int64(s/10)
 plot_start = datetime.fromtimestamp(unix_time,pytz.utc).strftime('%Y-%m-%d %H:%M:%S')
 print ("Analysis at ",plot_start)
+print ("Time,freq_max_1st,level_max_1st,freq_max_2nd,level_max_2nd")
 
 # get samples, these are i,q pairs. Starting at s and going on for length*10*60
 input = do.read_vector(s, n_samples, channel)
@@ -204,7 +205,7 @@ with open(csv_filename, 'w', encoding='UTF8',) as out_file:  # open a csv file f
     freq_max_1st=x[index_max_1st]
     level_max_1st=yf[index_max_1st]
 
-    level_max_2nd=0
+    level_max_2nd=-999
     for k in peakind:      
       level=yf[k]
       if level>level_max_2nd:
@@ -214,7 +215,7 @@ with open(csv_filename, 'w', encoding='UTF8',) as out_file:  # open a csv file f
     index_max_2nd = [i for i, value in enumerate(yf) if abs(value - level_max_2nd) < 0.02]   # an enumerate approach for a neat, pythonic solution
     index_max_2nd=index_max_2nd[0]                                                           # returns an array i.e. list kjust need 1st element
     freq_max_2nd=x[index_max_2nd]
-    print (f"{freq_max_1st:.3f},{level_max_1st:.3f},{freq_max_2nd:.3f},{level_max_2nd:.3f}")
+    #print (f"{time[j]:.5f},{freq_max_1st:.3f},{level_max_1st:.3f},{freq_max_2nd:.3f},{level_max_2nd:.3f}")
 
    # For second measurement onward look at:
    # A)  Doppler differences to previous interval. If over delta_f threshold
@@ -233,7 +234,7 @@ with open(csv_filename, 'w', encoding='UTF8',) as out_file:  # open a csv file f
          freq_max_1st=x[index_max_1st]
          level_max_1st=yf[index_max_1st]
 
-         level_max_2nd=0
+         level_max_2nd=-999
          for k in peakind:      
            level=yf[k]
            if level>level_max_2nd:
@@ -269,9 +270,10 @@ with open(csv_filename, 'w', encoding='UTF8',) as out_file:  # open a csv file f
     if level_2nd[j] > level_1st[j]:               # CWT output was 1st always higher level, but either side and interp can change so reorder
       freq_1st[j], freq_2nd[j] = freq_2nd[j], freq_1st[j]            # swap frequencies
       level_1st[j], level_2nd[j] = level_2nd[j], level_1st[j]        # and swap levels.  Now the first set has highest levels, exit Part 1.
-#    print (f"{freq_1st[j]:.3f},{level_1st[j]:.3f},{freq_2nd[j]:.3f},{level_2nd[j]:.3f}\n")
+    print (f"{time[j]:.5f},{freq_1st[j]:.3f},{level_1st[j]:.3f},{freq_2nd[j]:.3f},{level_2nd[j]:.3f}\n")
 
 ###### End of the For loop every minute of data, now have data as arrays
+   
  print("Narrow setting count: ", used_narrow_count)
 # The second peak may be low level, insufficient SNR, and a poor Doppler, if below set threshold set to NaN  
  for m in range(0,length):
@@ -280,9 +282,9 @@ with open(csv_filename, 'w', encoding='UTF8',) as out_file:  # open a csv file f
       else:
          freq_2nd_threshold[m]=freq_2nd[m]
 #
-##################
-#
-# plot so far, i.e. with widths (2,4) and interpolated 
+######################################################
+# plot so far, i.e. with widths (2,4) and interpolated
+###################################################### 
  plot_dir=os.path.join(output_dir,'plots',theCallsign)   # plots go into a subdirectory by callsign
  if not os.path.exists(plot_dir):
     os.makedirs(plot_dir)
@@ -292,9 +294,9 @@ with open(csv_filename, 'w', encoding='UTF8',) as out_file:  # open a csv file f
  xaxis_title="Time on " + date + " (hours UTC)"
 
 # host = fig1.add_axes([0.15, 0.1, 0.8, 0.5], axes_class=HostAxes)
- dot_size_1st=((level_1st-60)/2)**2
- dot_size_2nd=((level_2nd-60)/1.3)**2  # 1.3 needed to make the high and Low ray dot size match for first data point which are same levels
-
+ dot_size_1st=((level_1st-level_threshold)/2)**2
+ dot_size_2nd=((level_2nd-level_threshold)/1.3)**2  # 1.3 needed to make the high and Low ray dot size match for first data point which are same levels
+   
  plt.scatter(time, freq_1st, facecolors='none', edgecolors='k', s=dot_size_1st)
  print(len(time),len(freq_2nd_threshold))
  plt.scatter(time, freq_2nd_threshold, marker='.', s=dot_size_2nd, color='blue')
